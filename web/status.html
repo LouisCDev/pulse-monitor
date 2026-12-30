@@ -6,18 +6,25 @@
 <meta name="description" content="Live uptime, latency and error budgets, produced by a serverless monitor.">
 <title>Service status | Louis L.</title>
 <style>
-  :root { --bg:#f2f5f8; --card:#fff; --text:#18191a; --muted:#666; --line:#e8e8e8; --ok:#00a17c; --bad:#d64545; --none:#c9ced3; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#18191a; --card:#212223; --text:#f2f5f8; --muted:#a5a5a5; --line:#333; --ok:#00bc91; --bad:#ff6b6b; --none:#444; } }
+  :root { --bg:#000; --card:#050b07; --text:#a9e8bd; --muted:#5f9e75; --line:#12361f; --ok:#00ff66; --bad:#ff5555; --none:#1f3a29; color-scheme: dark; }
   * { box-sizing: border-box; margin: 0; }
-  body { background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, 'Segoe UI', sans-serif; padding: 40px 16px; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.6 'JetBrains Mono', ui-monospace, Consolas, monospace; padding: 40px 16px; }
   main { max-width: 760px; margin: 0 auto; }
   a { color: var(--ok); }
-  h1 { font-size: 28px; }
+  h1 { font-size: 28px; color: var(--ok); text-shadow: 0 0 14px #00ff6688; }
+  h1::before { content: '$ '; }
+  h1::after { content: '\2588'; margin-left: 4px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  #targets:not(.seen) .card { animation: rise .6s ease both; }
+  #targets .card { transition: border-color .3s, box-shadow .3s; }
+  #targets .card:hover { border-color: var(--ok); box-shadow: 0 0 28px #00ff6630; }
+  @media (prefers-reduced-motion: reduce) { h1::after, #targets:not(.seen) .card { animation: none; } }
   h2 { font-size: 17px; overflow-wrap: anywhere; }
   .muted { color: var(--muted); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 16px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .badge { border-radius: 99px; padding: 2px 12px; color: #fff; background: var(--none); font-size: 13px; white-space: nowrap; }
+  .badge { border-radius: 99px; padding: 2px 12px; color: #000; font-weight: 700; background: var(--none); font-size: 13px; white-space: nowrap; }
   .up { background: var(--ok); } .down { background: var(--bad); }
   .bars { display: flex; gap: 2px; height: 34px; align-items: flex-end; margin: 14px 0; }
   .bars i { flex: 1; min-width: 2px; border-radius: 2px; background: var(--ok); }
@@ -87,7 +94,9 @@
       const age = Math.round((Date.now() - Date.parse(data.generatedAt)) / 60000);
       const down = data.targets.filter((t) => t.status === 'down').length;
       summary.textContent = (age > 30 ? 'Data is stale: the monitor may not be running. ' : down ? down + ' service(s) down. ' : 'All services operational. ') + 'Updated ' + when(data.generatedAt) + '.';
-      document.getElementById('targets').replaceChildren(...data.targets.map((t) => card(t, data.objective, data.windowDays)));
+      const list = document.getElementById('targets');
+      if (list.childElementCount) list.classList.add('seen');
+      list.replaceChildren(...data.targets.map((t) => card(t, data.objective, data.windowDays)));
     } catch {
       summary.textContent = 'Status data is unavailable right now.';
     }

@@ -5,8 +5,7 @@ down or recovers, and publishes a status page with availability and error budget
 
 **Live:** [louisl.dev/status](https://louisl.dev/status)
 
-![Status page with sample data](docs/status-page.png)
-*Status page rendered with sample data and a simulated outage.*
+![Status page with a capture of live data](docs/status-page.png)
 
 ## Problem
 
