@@ -3,6 +3,8 @@
 A serverless uptime and SLO monitor on AWS. It checks websites on a schedule, emails when one goes
 down or recovers, and publishes a status page with availability and error budgets.
 
+**Live:** [louisl.dev/status](https://louisl.dev/status)
+
 ![Status page with sample data](docs/status-page.png)
 *Status page rendered with sample data and a simulated outage.*
 

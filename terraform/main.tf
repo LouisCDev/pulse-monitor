@@ -73,7 +73,7 @@ resource "aws_lambda_function" "checker" {
   handler          = "handler.handler"
   filename         = data.archive_file.checker.output_path
   source_code_hash = data.archive_file.checker.output_base64sha256
-  memory_size      = 128
+  memory_size      = 512 # CPU scales with memory; at 128 MB the probe mostly measured itself
   timeout          = 60
 
   environment {
