@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Live uptime, latency and error budgets, produced by a serverless monitor.">
+<title>Service status | Louis L.</title>
+<style>
+  :root { --bg:#f2f5f8; --card:#fff; --text:#18191a; --muted:#666; --line:#e8e8e8; --ok:#00a17c; --bad:#d64545; --none:#c9ced3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#18191a; --card:#212223; --text:#f2f5f8; --muted:#a5a5a5; --line:#333; --ok:#00bc91; --bad:#ff6b6b; --none:#444; } }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, 'Segoe UI', sans-serif; padding: 40px 16px; }
+  main { max-width: 760px; margin: 0 auto; }
+  a { color: var(--ok); }
+  h1 { font-size: 28px; }
+  h2 { font-size: 17px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .badge { border-radius: 99px; padding: 2px 12px; color: #fff; background: var(--none); font-size: 13px; white-space: nowrap; }
+  .up { background: var(--ok); } .down { background: var(--bad); }
+  .bars { display: flex; gap: 2px; height: 34px; align-items: flex-end; margin: 14px 0; }
+  .bars i { flex: 1; min-width: 2px; border-radius: 2px; background: var(--ok); }
+  .bars i.down { background: var(--bad); }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  dt { color: var(--muted); font-size: 12px; } dd { font-weight: 600; }
+  ul { padding-left: 18px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">&larr; louisl.dev</a></p>
+  <h1>Service status</h1>
+  <p class="muted" id="summary" role="status">Loading&hellip;</p>
+  <div id="targets"></div>
+  <p class="muted card">Produced by <a href="https://github.com/LouisCDev/pulse-monitor">Pulse</a>, a serverless monitor on AWS Lambda. Each bar is one recent check; taller means slower.</p>
+</main>
+<script>
+  const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const percent = (v, digits) => (v === null ? 'no data' : (v * 100).toFixed(digits) + '%');
+  const when = (iso) => new Date(iso).toLocaleString();
+
+  function card(t, objective, windowDays) {
+    const box = el('section', undefined, 'card');
+    const head = el('div', undefined, 'head');
+    const title = el('h2', t.name);
+    head.append(title, el('span', { up: 'Operational', down: 'Down' }[t.status] || 'Pending', 'badge ' + (t.status === 'up' ? 'up' : t.status === 'down' ? 'down' : '')));
+
+    const bars = el('div', undefined, 'bars');
+    bars.setAttribute('aria-hidden', 'true');
+    const slowest = Math.max(1, ...t.recent.map((c) => c.ms));
+    for (const check of t.recent) {
+      const bar = el('i', undefined, check.ok ? '' : 'down');
+      bar.style.height = Math.max(15, (check.ms / slowest) * 100) + '%';
+      bar.title = when(check.at) + ': ' + (check.ok ? check.ms + ' ms' : 'failed');
+      bars.append(bar);
+    }
+
+    const stats = el('dl');
+    const stat = (label, value) => { const d = el('div'); d.append(el('dt', label), el('dd', value)); stats.append(d); };
+    stat(windowDays + '-day availability', percent(t.availability, 3));
+    stat('Error budget left (SLO ' + percent(objective, 1) + ')', t.errorBudgetRemaining < 0 ? 'exhausted' : percent(t.errorBudgetRemaining, 0));
+    stat('Average response', t.avgLatencyMs === null ? 'no data' : t.avgLatencyMs + ' ms');
+    stat('Certificate', t.certDaysLeft === null ? 'unknown' : t.certDaysLeft + ' days left');
+    stat('Checks recorded', String(t.checks));
+
+    box.append(head, bars, stats);
+    if (t.incidents.length) {
+      const list = el('ul', undefined, 'muted');
+      for (const i of t.incidents) list.append(el('li', 'Incident from ' + when(i.start) + (i.end ? ' to ' + when(i.end) : ', ongoing')));
+      box.append(list);
+    }
+    return box;
+  }
+
+  async function load() {
+    const summary = document.getElementById('summary');
+    try {
+      const response = await fetch('/status-data/status.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error(response.status);
+      const data = await response.json();
+      const age = Math.round((Date.now() - Date.parse(data.generatedAt)) / 60000);
+      const down = data.targets.filter((t) => t.status === 'down').length;
+      summary.textContent = (age > 30 ? 'Data is stale: the monitor may not be running. ' : down ? down + ' service(s) down. ' : 'All services operational. ') + 'Updated ' + when(data.generatedAt) + '.';
+      document.getElementById('targets').replaceChildren(...data.targets.map((t) => card(t, data.objective, data.windowDays)));
+    } catch {
+      summary.textContent = 'Status data is unavailable right now.';
+    }
+  }
+  load();
+  setInterval(load, 60000);
+</script>
+</body>
+</html>

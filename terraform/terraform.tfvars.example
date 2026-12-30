@@ -1,0 +1,6 @@
+site_bucket    = "example.com"
+alert_email    = "you@example.com"
+deploy_subject = "repo:OWNER/REPO:ref:refs/heads/main"
+targets = [
+  { id = "home", name = "Home page", url = "https://example.com/", expect = "Example" },
+]

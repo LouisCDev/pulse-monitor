@@ -1,0 +1,43 @@
+name: Deploy
+
+# Releases code and the status page. Infrastructure changes are applied with Terraform.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: Release the checker
+        run: |
+          (cd src && zip -qr ../checker.zip .)
+          aws lambda update-function-code --function-name pulse --zip-file fileb://checker.zip >/dev/null
+          aws lambda wait function-updated --function-name pulse
+      - name: Publish the status page
+        env:
+          BUCKET: ${{ vars.BUCKET }}
+        run: |
+          aws s3 cp web/status.html "s3://$BUCKET/status.html" \
+            --content-type text/html --cache-control max-age=300
