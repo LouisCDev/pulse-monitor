@@ -52,6 +52,7 @@ export async function handler() {
     objective: Number(SLO_OBJECTIVE),
     store,
     probe,
+    log: (entry) => console.log(JSON.stringify(entry)),
     notify: ({ subject, message }) =>
       sns.send(new PublishCommand({ TopicArn: TOPIC_ARN, Subject: subject.slice(0, 100), Message: message })),
     publish: (status) =>

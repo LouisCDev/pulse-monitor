@@ -36,6 +36,10 @@ variable "slo_objective" {
   description = "Availability objective, for example 0.999"
   type        = number
   default     = 0.999
+  validation {
+    condition     = var.slo_objective > 0 && var.slo_objective < 1
+    error_message = "Use a fraction between 0 and 1, for example 0.999 for 99.9%."
+  }
 }
 
 # Targets are configuration only, never user input, so the checker cannot be aimed elsewhere

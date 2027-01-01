@@ -101,3 +101,46 @@ test('probe checks status code and expected text', async () => {
   assert.equal((await probe(target, respond(503, ''))).error, 'HTTP 503');
   assert.equal((await probe(target, { fetchImpl: async () => { throw new Error('refused'); }, certImpl })).error, 'connection failed');
 });
+
+test('one broken target does not stop the others from being checked and published', async () => {
+  const store = memoryStore();
+  const other = { id: 'other', name: 'Other', url: 'https://example.org' };
+  const getState = store.getState;
+  store.getState = async (id) => { if (id === 'site') throw new Error('table throttled'); return getState(id); };
+  let published;
+
+  await assert.rejects(run({ targets: [target, other], objective: 0.999, store, probe: async () => up, notify: async () => {}, publish: async (s) => { published = s; }, now: at(0) }), /site: table throttled/);
+
+  assert.deepEqual(published.targets.map((t) => t.status), ['unknown', 'up']);
+});
+
+test('an incident is recorded and reported even if the alert could not be sent before recovery', async () => {
+  const store = memoryStore();
+  const sent = [];
+  let broken = true;
+  let result = down;
+  const deps = { targets: [target], objective: 0.999, store, probe: async () => result, publish: async () => {}, notify: async (a) => { if (broken) throw new Error('SNS unavailable'); sent.push(a.subject); } };
+
+  await run({ ...deps, now: at(0) });
+  await assert.rejects(run({ ...deps, now: at(5) }));
+  broken = false;
+  result = up;
+  await run({ ...deps, now: at(10) });
+
+  assert.deepEqual(sent, ['DOWN: Site', 'RECOVERED: Site']);
+  assert.equal((await store.getState('site')).incidents.length, 1);
+});
+
+test('an expired certificate is described as expired', () => {
+  const { alerts } = transition(undefined, { ...up, certDaysLeft: -3 }, target, at(0));
+  assert.match(alerts[0].message, /has expired/);
+});
+
+test('probe reports a timeout and keeps the low level reason for the logs', async () => {
+  const certImpl = async () => null;
+  const fail = (error) => ({ certImpl, fetchImpl: async () => { throw error; } });
+
+  assert.equal((await probe(target, fail(Object.assign(new Error('slow'), { name: 'TimeoutError' })))).error, 'timed out');
+  const refused = await probe(target, fail(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })));
+  assert.equal(refused.detail, 'ECONNREFUSED');
+});

@@ -34,7 +34,9 @@ One table, `pk` = target ID.
 
 ## Failure handling
 
-- An alert is sent before state is saved, so a failed send is retried on the next run.
+- An alert that cannot be sent is stored with the target's state and retried on the next run.
+- One target that fails to process is published as pending and does not stop the others; the run
+  then fails so the error alarm sees it.
 - Lambda does not retry a failed run; the next schedule covers it, which avoids double counting.
   The scheduler delivers at least once, so a rare duplicate run is possible.
 - One alarm fires on errors, another when the checker stops running.

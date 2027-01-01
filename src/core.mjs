@@ -5,6 +5,7 @@ export const WINDOW_DAYS = 30;
 export const RECENT_CHECKS = 48;
 export const CERT_WARNING_DAYS = 14;
 const MAX_INCIDENTS = 10;
+const MAX_PENDING_ALERTS = 10;
 
 export const dayOf = (date) => date.toISOString().slice(0, 10);
 
@@ -43,7 +44,8 @@ export function transition(previous, result, target, now) {
   const days = state.certDaysLeft;
   if (days !== null && days < CERT_WARNING_DAYS) {
     if (!state.certWarned) {
-      alerts.push({ subject: `CERTIFICATE: ${target.name}`, message: `The TLS certificate for ${target.url} expires in ${days} days.` });
+      const expiry = days < 0 ? 'has expired' : `expires in ${days} days`;
+      alerts.push({ subject: `CERTIFICATE: ${target.name}`, message: `The TLS certificate for ${target.url} ${expiry}.` });
       state.certWarned = true;
     }
   } else {
@@ -69,16 +71,28 @@ export function sloSummary(days, objective) {
   };
 }
 
-export async function run({ targets, objective, store, probe, notify, publish, now = new Date() }) {
+export async function run({ targets, objective, store, probe, notify, publish, log = () => {}, now = new Date() }) {
   const since = dayOf(new Date(now.getTime() - (WINDOW_DAYS - 1) * 86_400_000));
+  const errors = [];
 
-  const report = await Promise.all(targets.map(async (target) => {
+  async function check(target) {
     const result = await probe(target);
+    log({ event: 'check', target: target.id, ok: result.ok, ms: result.ms, error: result.error, detail: result.detail, certDaysLeft: result.certDaysLeft });
     const { state, alerts } = transition(await store.getState(target.id), result, target, now);
 
     await store.bumpDay(target.id, dayOf(now), result);
-    // Notify before saving: if publishing an alert fails, the next run tries again.
-    for (const alert of alerts) await notify(alert);
+    // An alert that cannot be sent is kept with the state and tried again on the next run.
+    // The incident is still recorded, even if the site recovers before the alert gets through.
+    const unsent = [];
+    for (const alert of [...(state.pending ?? []), ...alerts]) {
+      try {
+        await notify(alert);
+      } catch (error) {
+        unsent.push(alert);
+        errors.push(`${target.id}: alert not sent: ${error.message}`);
+      }
+    }
+    state.pending = unsent.slice(-MAX_PENDING_ALERTS);
     await store.putState(target.id, state);
 
     const slo = sloSummary(await store.getDays(target.id, since), objective);
@@ -93,9 +107,20 @@ export async function run({ targets, objective, store, probe, notify, publish, n
       incidents: state.incidents.map(({ start, end }) => ({ start, end })), // causes stay private
       ...slo,
     };
-  }));
+  }
+
+  // One target that cannot be processed must not stop the others from being checked and published
+  const settled = await Promise.allSettled(targets.map(check));
+  const report = settled.map((outcome, i) => {
+    if (outcome.status === 'fulfilled') return outcome.value;
+    const { id, name, url } = targets[i];
+    errors.push(`${id}: ${outcome.reason.message}`);
+    return { id, name, url, status: 'unknown', lastCheck: null, certDaysLeft: null, recent: [], incidents: [], ...sloSummary([], objective) };
+  });
 
   const status = { generatedAt: now.toISOString(), objective, windowDays: WINDOW_DAYS, targets: report };
   await publish(status);
+  // Fail the invocation so the error alarm sees it, but only after everything else is done
+  if (errors.length) throw new Error(errors.join('; '));
   return status;
 }

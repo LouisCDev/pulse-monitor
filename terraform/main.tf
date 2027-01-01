@@ -99,6 +99,8 @@ resource "aws_lambda_function" "checker" {
 resource "aws_lambda_function_event_invoke_config" "checker" {
   function_name          = aws_lambda_function.checker.function_name
   maximum_retry_attempts = 0
+  # A throttled run is dropped instead of arriving hours late and being counted twice
+  maximum_event_age_in_seconds = 60
 }
 
 resource "aws_scheduler_schedule" "checker" {
@@ -124,7 +126,8 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   dimensions          = { FunctionName = aws_lambda_function.checker.function_name }
   statistic           = "Sum"
   period              = var.interval_minutes * 60
-  evaluation_periods  = 2
+  evaluation_periods  = 3
+  datapoints_to_alarm = 2 # also catches failures on every other run
   threshold           = 0
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"

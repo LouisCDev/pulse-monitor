@@ -87,7 +87,8 @@
       const data = await response.json();
       const age = Math.round((Date.now() - Date.parse(data.generatedAt)) / 60000);
       const down = data.targets.filter((t) => t.status === 'down').length;
-      summary.textContent = (age > 30 ? 'Data is stale: the monitor may not be running. ' : down ? down + ' service(s) down. ' : 'All services operational. ') + 'Updated ' + when(data.generatedAt) + '.';
+      const unchecked = data.targets.filter((t) => t.status !== 'up' && t.status !== 'down').length;
+      summary.textContent = (age > 30 ? 'Data is stale: the monitor may not be running. ' : down ? down + ' service(s) down. ' : unchecked ? unchecked + ' service(s) not checked. ' : 'All services operational. ') + 'Updated ' + when(data.generatedAt) + '.';
       const list = document.getElementById('targets');
       if (list.childElementCount) list.classList.add('seen');
       list.replaceChildren(...data.targets.map((t) => card(t, data.objective, data.windowDays)));
