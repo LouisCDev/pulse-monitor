@@ -7,6 +7,10 @@ down or recovers, and publishes a status page with availability and error budget
 
 ![Status page with a capture of live data](docs/status-page.png)
 
+## Architecture
+
+![pulse architecture on AWS](docs/architecture.png)
+
 ## Problem
 
 A site can be broken for days before its owner notices. Hosted monitoring services solve this;
