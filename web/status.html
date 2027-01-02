@@ -26,6 +26,12 @@
   dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
   dt { color: #55534a; font-size: 12px; } dd { font-weight: 700; }
   ul { padding-left: 18px; margin-top: 10px; }
+  .legal { margin-top: 14px; font-size: 12px; }
+  /* motion: bars grow in on first load; interruptible transitions; off for reduced motion */
+  .bars i { transition: height .5s cubic-bezier(.2,.7,.2,1); }
+  #targets:not(.seen) .bars i { animation: grow .6s cubic-bezier(.2,.7,.2,1) backwards; }
+  @keyframes grow { from { transform: scaleY(0); transform-origin: bottom; } }
+  @media (prefers-reduced-motion: reduce) { .bars i { transition: none; } #targets .bars i { animation: none; } }
 </style>
 </head>
 <body>
@@ -35,6 +41,7 @@
   <p class="muted" id="summary" role="status">Loading&hellip;</p>
   <div id="targets"></div>
   <p class="muted card">Produced by <a href="https://github.com/LouisCDev/pulse-monitor">Pulse</a>, a serverless monitor on AWS Lambda. Each bar is one recent check; taller means slower.</p>
+  <p class="legal"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/cookies">Cookies</a></p>
 </main>
 <script>
   const el = (tag, text, className) => {
@@ -63,7 +70,7 @@
     }
 
     const stats = el('dl');
-    const stat = (label, value) => { const d = el('div'); d.append(el('dt', label), el('dd', value)); stats.append(d); };
+    const stat = (label, value) => { const d = el('div'); const dd = el('dd', value); d.append(el('dt', label), dd); stats.append(d); countUp(dd, value); };
     stat(windowDays + '-day availability', percent(t.availability, 3));
     stat('Error budget left (SLO ' + percent(objective, 1) + ')', t.errorBudgetRemaining < 0 ? 'exhausted' : percent(t.errorBudgetRemaining, 0));
     stat('Average response', t.avgLatencyMs === null ? 'no data' : t.avgLatencyMs + ' ms');
@@ -77,6 +84,27 @@
       box.append(list);
     }
     return box;
+  }
+
+  // Number counter: percentages and counts tick up to their value. Starts from the number shown
+  // last time, so a refresh eases between readings instead of restarting at zero.
+  const lastShown = new Map();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function countUp(node, text) {
+    const m = /^([\d.]+)(.*)$/.exec(text);
+    if (!m) return;
+    const target = parseFloat(m[1]), digits = (m[1].split('.')[1] || '').length, rest = m[2];
+    const key = node.previousSibling.textContent;
+    const from = lastShown.has(key) ? lastShown.get(key) : target * 0.9;
+    lastShown.set(key, target);
+    if (reduce || from === target) return;
+    const start = performance.now();
+    const tick = (t) => {
+      const k = Math.min(1, (t - start) / 700), v = from + (target - from) * (1 - Math.pow(1 - k, 3));
+      node.textContent = v.toFixed(digits) + rest;
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   async function load() {
